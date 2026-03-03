@@ -1,0 +1,37 @@
+{
+  "name": "focus-mode-pro",
+  "version": "1.1.0",
+  "description": "Premium Focus Mode for Obsidian with File Finder and Tab Switcher.",
+  "main": "main.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "esbuild main.ts --bundle --outfile=main.js --format=cjs --platform=node --external:obsidian",
+    "dev": "npm run build -- --watch",
+    "lint": "eslint main.ts",
+    "format": "prettier --write \"**/*.{ts,json,css,md}\"",
+    "check": "npm run lint && npm run build"
+  },
+  "keywords": [
+    "obsidian",
+    "focus",
+    "productivity",
+    "zen"
+  ],
+  "author": "Marina Milo",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "obsidian": "^1.12.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^25.3.3",
+    "@typescript-eslint/eslint-plugin": "^8.56.1",
+    "@typescript-eslint/parser": "^8.56.1",
+    "esbuild": "^0.27.3",
+    "eslint": "^10.0.2",
+    "prettier": "^3.8.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.56.1"
+  }
+}

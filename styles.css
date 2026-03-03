@@ -1,0 +1,318 @@
+/*
+ * Focus Mode Pro — Styles
+ * Autora: Marina Milo
+ *
+ * PHILOSOPHY:
+ * - Solo se usan clases propias (focus-*) como scope. Nunca se modifica el
+ *   comportamiento global de Obsidian fuera del focus mode activo.
+ * - No se hardcodean colores ni variables de temas. Se usan exclusivamente
+ *   las variables nativas de Obsidian (--interactive-accent, etc.) y las
+ *   propias del plugin (--focus-*).
+ * - Las transiciones solo se activan dentro de .focus-mode-active para evitar
+ *   interferencias con temas personalizados.
+ */
+
+/* =====================================================
+   TRANSICIONES (solo activas durante el focus mode)
+   Evitar aplicar `transition: all` globalmente porque
+   interfiere con animaciones de los temas.
+===================================================== */
+
+.focus-mode-active .workspace-split.mod-left-split,
+.focus-mode-active .workspace-split.mod-right-split,
+.focus-mode-active .workspace-ribbon,
+.focus-mode-active .status-bar,
+.focus-mode-active .workspace-tab-header-container {
+  transition:
+    opacity var(--focus-animation-duration, 300ms) ease-in-out,
+    height var(--focus-animation-duration, 300ms) ease-in-out,
+    width var(--focus-animation-duration, 300ms) ease-in-out,
+    padding var(--focus-animation-duration, 300ms) ease-in-out !important;
+}
+
+/* =====================================================
+   FONT SIZE
+===================================================== */
+
+.focus-mode-active .cm-content,
+.focus-mode-active .markdown-preview-view {
+  font-size: var(--focus-font-size, 18px) !important;
+}
+
+/* =====================================================
+   CENTERED WRITING
+   Estrategia para Obsidian 1.7+ (CM6):
+   - En Edit Mode: usar padding en el scroller para centrar el sizer.
+     NO modificar max-width en .cm-content directamente (el contenido
+     interno no soporta layout flex/grid que necesitaría max-width).
+   - En Reading View: usar max-width en .markdown-preview-sizer.
+
+   La clase .focus-centered solo centra; no limita el ancho.
+   La clase .focus-max-width-enabled agrega la restricción de ancho.
+===================================================== */
+
+/* --- Edit Mode (CM6): Centrado sin límite de ancho --- */
+.focus-centered .markdown-source-view.mod-cm6 .cm-scroller {
+  justify-content: center;
+}
+
+.focus-centered .markdown-source-view.mod-cm6 .cm-sizer {
+  /* Usar el ancho nativo del editor, permitiendo que se expanda */
+  min-width: 0;
+  /* Flex para que el contenido use todo el espacio disponible */
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+/* --- Reading View: Centrado sin límite de ancho --- */
+.focus-centered .markdown-reading-view .markdown-preview-sizer {
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 100%;
+}
+
+/* --- Edit Mode (CM6): Aplicar Max Width cuando está habilitado --- */
+.focus-centered.focus-max-width-enabled .markdown-source-view.mod-cm6 .cm-sizer {
+  max-width: var(--focus-max-width, 900px);
+  flex: 0 1 var(--focus-max-width, 900px);
+}
+
+/* --- Reading View: Aplicar Max Width cuando está habilitado --- */
+.focus-centered.focus-max-width-enabled .markdown-reading-view .markdown-preview-sizer {
+  max-width: var(--focus-max-width, 900px);
+}
+
+/* =====================================================
+   HIDE TABS
+===================================================== */
+
+.focus-hide-tabs .workspace-tab-header-container {
+  height: 0 !important;
+  min-height: 0 !important;
+  opacity: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none;
+}
+
+/* =====================================================
+   HIDE PROPERTIES (frontmatter block)
+===================================================== */
+
+.focus-hide-properties .metadata-container {
+  display: none !important;
+}
+
+/* =====================================================
+   HIDE STATUS BAR
+===================================================== */
+
+.focus-hide-status .status-bar {
+  height: 0 !important;
+  min-height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  opacity: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none;
+}
+
+/* =====================================================
+   HIDE RIBBON
+===================================================== */
+
+.focus-hide-ribbon .workspace-ribbon.mod-left {
+  width: 0 !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  opacity: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none;
+}
+
+/* =====================================================
+   TYPEWRITER MODE
+   Padding vertical grande para que la línea activa quede
+   visualmente centrada en la pantalla.
+===================================================== */
+
+.focus-typewriter .cm-content {
+  padding-top: 40vh !important;
+  padding-bottom: 40vh !important;
+}
+
+/* =====================================================
+   EXIT BUTTON
+   Usa variables nativas de Obsidian para respetar temas.
+===================================================== */
+
+.focus-exit-button {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: var(--layer-popover, 300);
+  padding: 5px 14px;
+  border-radius: var(--radius-s, 4px);
+  border: none;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller, 11px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  opacity: 0.45;
+  transition:
+    opacity 0.2s ease,
+    transform 0.15s ease;
+  user-select: none;
+}
+
+.focus-exit-button:hover {
+  opacity: 1;
+  transform: scale(1.04);
+}
+
+.focus-exit-button:active {
+  transform: scale(0.97);
+}
+
+/* =====================================================
+   FILE FUZZY FINDER MODAL
+   El modal hereda toda la estructura visual del Command Palette
+   de Obsidian (prompt-container, prompt-results, etc.).
+   Solo añadimos estilos para el contenido de cada ítem.
+===================================================== */
+
+.fmp-file-suggest-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  /* El padding lo gestiona Obsidian en .suggestion-item */
+}
+
+/* Línea principal: nombre del archivo */
+.fmp-suggest-title {
+  font-size: var(--font-ui-medium, 14px);
+  color: var(--text-normal);
+  font-weight: 450;
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Línea secundaria: ruta del directorio contenedor */
+.fmp-suggest-path {
+  font-size: var(--font-ui-smaller, 11px);
+  color: var(--text-muted);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fmp-suggest-icon {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+/* =====================================================
+   TAB SWITCHER MODAL
+   Estilo Windows Alt+Tab: modal ancho, grid de cards,
+   estado selected destacado con el accent color del tema.
+===================================================== */
+
+/* Sobreescribir el ancho por defecto del .modal */
+.fmp-tab-switcher-modal {
+  width: min(92vw, 860px) !important;
+  max-width: 92vw !important;
+}
+
+.fmp-tab-switcher-content {
+  padding: 20px 16px 16px;
+}
+
+/* Grid horizontal con scroll si hay muchas tabs */
+.fmp-tab-switcher-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+/* Card individual por tab */
+.fmp-tab-switcher-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 120px;
+  padding: 14px 10px 12px;
+  border-radius: var(--radius-m, 6px);
+  border: 2px solid transparent;
+  background: var(--background-secondary);
+  cursor: pointer;
+  transition:
+    background 0.1s ease,
+    border-color 0.1s ease,
+    transform 0.1s ease;
+  user-select: none;
+}
+
+.fmp-tab-switcher-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+/* Estado seleccionado */
+.fmp-tab-switcher-item.fmp-is-selected {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-active-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Ícono de la tab */
+.fmp-tab-switcher-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.fmp-tab-switcher-item.fmp-is-selected .fmp-tab-switcher-icon {
+  color: var(--interactive-accent);
+}
+
+.fmp-tab-switcher-icon .svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Nombre del archivo */
+.fmp-tab-switcher-title {
+  font-size: var(--font-ui-smaller, 11px);
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.3;
+  word-break: break-word;
+  max-width: 100%;
+  /* Limitar a 2 líneas con ellipsis */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.fmp-tab-switcher-item.fmp-is-selected .fmp-tab-switcher-title {
+  color: var(--text-normal);
+  font-weight: 500;
+}

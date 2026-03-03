@@ -1,0 +1,24 @@
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm/
+
+# Build artifacts
+# Note: Obsidian required files (manifest.json, styles.css) SHOULD be tracked.
+# main.js is built from main.ts, so common practice is to ignore it.
+main.js
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Obsidian specifics
+.obsidian/
