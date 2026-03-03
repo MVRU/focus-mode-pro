@@ -1,7 +1,7 @@
 {
   "name": "focus-mode-pro",
-  "version": "1.1.0",
-  "description": "Premium Focus Mode for Obsidian with File Finder and Tab Switcher.",
+  "version": "1.1.1",
+  "description": "Premium Focus Mode plugin with File Finder and Tab Switcher.",
   "main": "main.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",

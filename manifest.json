@@ -1,9 +1,9 @@
 {
   "id": "focus-mode-pro",
   "name": "Focus Mode Pro",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "minAppVersion": "1.7.0",
-  "description": "Premium Focus Mode for Obsidian with File Finder and Tab Switcher.",
+  "description": "Premium Focus Mode plugin with File Finder and Tab Switcher.",
   "author": "Marina Milo",
   "authorUrl": "https://github.com/MVRU",
   "fundingUrl": "https://github.com/MVRU/focus-mode-pro",
