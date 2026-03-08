@@ -281,8 +281,8 @@ export default class FocusModePro extends Plugin {
 
     const btn = document.body.createEl("button", {
       cls: "focus-exit-button",
-      text: "✕ Exit Focus",
-      attr: { "aria-label": "Exit Focus Mode", type: "button" },
+      text: "✕ Exit focus",
+      attr: { "aria-label": "Exit focus mode", type: "button" },
     });
 
     this.registerDomEvent(btn, "click", () => this.disable());
