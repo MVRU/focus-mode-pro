@@ -9,6 +9,7 @@
 import {
   App,
   FuzzySuggestModal,
+  MarkdownView,
   Modal,
   Plugin,
   PluginSettingTab,
@@ -93,21 +94,19 @@ export default class FocusModePro extends Plugin {
 
     this.addCommand({
       id: "toggle-focus-mode",
-      name: "Toggle Focus Mode",
+      name: "Toggle focus mode",
       callback: () => this.toggle(),
-      hotkeys: [{ modifiers: ["Mod", "Shift"], key: "Z" }],
     });
 
     this.addCommand({
       id: "open-file-finder",
-      name: "Open File Finder",
+      name: "Open file finder",
       callback: () => new FileFindModal(this.app).open(),
-      hotkeys: [{ modifiers: ["Mod", "Shift"], key: "P" }],
     });
 
     this.addCommand({
       id: "open-tab-switcher",
-      name: "Open Tab Switcher",
+      name: "Open tab switcher",
       callback: () => {
         if (!this.tabSwitcherOpen) {
           this.tabSwitcherOpen = true;
@@ -116,10 +115,6 @@ export default class FocusModePro extends Plugin {
           }).open();
         }
       },
-      hotkeys: [
-        { modifiers: ["Mod"], key: "Tab" },
-        { modifiers: ["Mod", "Shift"], key: "Tab" },
-      ],
     });
 
     // Handle Ctrl+Tab for Tab Switcher
@@ -149,20 +144,22 @@ export default class FocusModePro extends Plugin {
 
     // Dynamic vertical centering for typewriter mode
     this.registerEvent(
-      (this.app.workspace as any).on("cursor-activity", (leaf: WorkspaceLeaf) => {
+      // @ts-expect-error - undocumented event
+      this.app.workspace.on("cursor-activity", (leaf: WorkspaceLeaf) => {
         if (this.isFocused && this.settings.typewriterMode) {
           const view = leaf.view;
-          if (view.getViewType() === "markdown") {
-            const editor = (view as any).editor;
+          if (view instanceof MarkdownView) {
+            const editor = view.editor;
             if (editor) {
-              editor.scrollIntoView(editor.getCursor(), true);
+              const cursor = editor.getCursor();
+              editor.scrollIntoView({ from: cursor, to: cursor }, true);
             }
           }
         }
       }),
     );
 
-    this.addRibbonIcon("maximize", "Toggle Focus Mode", () => this.toggle());
+    this.addRibbonIcon("maximize", "Toggle focus mode", () => this.toggle());
     this.addSettingTab(new FocusModeSettingTab(this.app, this));
 
     this.app.workspace.onLayoutReady(() => {
@@ -172,7 +169,7 @@ export default class FocusModePro extends Plugin {
     });
   }
 
-  async onunload(): Promise<void> {
+  onunload(): void {
     this.disable();
   }
 
@@ -222,7 +219,7 @@ export default class FocusModePro extends Plugin {
       this.createExitButton();
     }
 
-    this.saveSettings();
+    void this.saveSettings();
   }
 
   private disable(): void {
@@ -246,7 +243,7 @@ export default class FocusModePro extends Plugin {
     FocusModePro.CSS_VARS.forEach((v) => style.removeProperty(v));
 
     this.removeExitButton();
-    this.saveSettings();
+    void this.saveSettings();
   }
 
   private reapply(): void {
@@ -325,84 +322,84 @@ class FocusModeSettingTab extends PluginSettingTab {
     containerEl.empty();
     const s = this.plugin.getSettings();
 
-    containerEl.createEl("h3", { text: "Typography" });
+    new Setting(containerEl).setName("Typography").setHeading();
 
     new Setting(containerEl)
-      .setName("Font Size")
+      .setName("Font size")
       .setDesc("Editor font size while focus mode is active.")
       .addSlider((slider) =>
         slider
           .setLimits(12, 40, 1)
           .setValue(s.fontSize)
           .setDynamicTooltip()
-          .onChange((v) => this.plugin.updateSetting("fontSize", v)),
+          .onChange((v) => void this.plugin.updateSetting("fontSize", v)),
       );
 
-    containerEl.createEl("h3", { text: "Layout" });
+    new Setting(containerEl).setName("Layout").setHeading();
 
     new Setting(containerEl)
-      .setName("Centered Writing")
+      .setName("Centered writing")
       .setDesc("Center the writing area horizontally within the editor pane.")
       .addToggle((t) =>
         t.setValue(s.centerWriting).onChange((v) => {
-          this.plugin.updateSetting("centerWriting", v);
+          void this.plugin.updateSetting("centerWriting", v);
           this.display();
         }),
       );
 
     if (s.centerWriting) {
       new Setting(containerEl)
-        .setName("Limit Max Width")
+        .setName("Limit max width")
         .setDesc("Constrain writing area to a maximum width.")
         .addToggle((t) =>
           t.setValue(s.enableMaxWidth).onChange((v) => {
-            this.plugin.updateSetting("enableMaxWidth", v);
+            void this.plugin.updateSetting("enableMaxWidth", v);
             this.display();
           }),
         );
 
       if (s.enableMaxWidth) {
         new Setting(containerEl)
-          .setName("Max Width (px)")
+          .setName("Max width (px)")
           .setDesc("Maximum column width for centered writing.")
           .addSlider((slider) =>
             slider
               .setLimits(400, 1600, 50)
               .setValue(s.maxWidth)
               .setDynamicTooltip()
-              .onChange((v) => this.plugin.updateSetting("maxWidth", v)),
+              .onChange((v) => void this.plugin.updateSetting("maxWidth", v)),
           );
       }
     }
 
-    containerEl.createEl("h3", { text: "Visibility" });
+    new Setting(containerEl).setName("Visibility").setHeading();
 
-    this.addToggle(containerEl, "Hide Sidebars", "Collapse side panels.", "hideSidebars");
-    this.addToggle(containerEl, "Hide Tabs", "Hide editor tabs.", "hideTabs");
-    this.addToggle(containerEl, "Hide Properties", "Collapse frontmatter panel.", "hideProperties");
-    this.addToggle(containerEl, "Hide Status Bar", "Hide bottom status bar.", "hideStatusBar");
-    this.addToggle(containerEl, "Hide Ribbon", "Hide icon bar.", "hideRibbon");
+    this.addToggle(containerEl, "Hide sidebars", "Collapse side panels.", "hideSidebars");
+    this.addToggle(containerEl, "Hide tabs", "Hide editor tabs.", "hideTabs");
+    this.addToggle(containerEl, "Hide properties", "Collapse frontmatter panel.", "hideProperties");
+    this.addToggle(containerEl, "Hide status bar", "Hide bottom status bar.", "hideStatusBar");
+    this.addToggle(containerEl, "Hide ribbon", "Hide icon bar.", "hideRibbon");
 
-    containerEl.createEl("h3", { text: "Behavior" });
+    new Setting(containerEl).setName("Behavior").setHeading();
 
     this.addToggle(
       containerEl,
-      "Typewriter Mode",
+      "Typewriter mode",
       "Keep active line centered vertically.",
       "typewriterMode",
     );
-    this.addToggle(containerEl, "Show Exit Button", "Show floating exit button.", "showExitButton");
-    this.addToggle(containerEl, "Remember State", "Restore focus mode on launch.", "rememberState");
+    this.addToggle(containerEl, "Show exit button", "Show floating exit button.", "showExitButton");
+    this.addToggle(containerEl, "Remember state", "Restore focus mode on launch.", "rememberState");
 
     new Setting(containerEl)
-      .setName("Animation Duration (ms)")
+      .setName("Animation duration (ms)")
       .setDesc("Speed of transitions.")
       .addSlider((slider) =>
         slider
           .setLimits(0, 1000, 50)
           .setValue(s.animationDuration)
           .setDynamicTooltip()
-          .onChange((v) => this.plugin.updateSetting("animationDuration", v)),
+          .onChange((v) => void this.plugin.updateSetting("animationDuration", v)),
       );
   }
 
@@ -417,8 +414,8 @@ class FocusModeSettingTab extends PluginSettingTab {
       .setDesc(desc)
       .addToggle((t) =>
         t
-          .setValue(this.plugin.getSettings()[key] as boolean)
-          .onChange((v) => this.plugin.updateSetting(key, v)),
+          .setValue(!!this.plugin.getSettings()[key])
+          .onChange((v) => void this.plugin.updateSetting(key, v)),
       );
   }
 }
@@ -435,18 +432,22 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
   constructor(app: App, startFolder: TFolder | null = null) {
     super(app);
     this.currentFolder = startFolder;
-    this.goUpSentinel = app.vault.getRoot() as TFolder;
+    const root = app.vault.getRoot();
+    if (!(root instanceof TFolder)) throw new Error("Vault root is not a folder.");
+    this.goUpSentinel = root;
     this.refreshUI();
 
     this.scope.register(["Ctrl"], "Enter", () => {
       this.openNewTab = true;
-      (this as any).chooser?.useSelectedItem({ ctrlKey: true } as KeyboardEvent);
+      // @ts-expect-error - undocumented Obsidian UI API
+      this.chooser?.useSelectedItem(new MouseEvent("click", { ctrlKey: true }));
       return false;
     });
 
     this.scope.register(["Meta"], "Enter", () => {
       this.openNewTab = true;
-      (this as any).chooser?.useSelectedItem({ metaKey: true } as KeyboardEvent);
+      // @ts-expect-error - undocumented Obsidian UI API
+      this.chooser?.useSelectedItem(new MouseEvent("click", { metaKey: true }));
       return false;
     });
   }
@@ -514,10 +515,10 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
     }
   }
 
-  async onChooseItem(item: TAbstractFile, _evt: MouseEvent | KeyboardEvent): Promise<void> {
+  onChooseItem(item: TAbstractFile, _evt: MouseEvent | KeyboardEvent): void {
     if (item === this.goUpSentinel) {
       const parent = this.currentFolder?.parent ?? null;
-      const nextFolder = parent?.isRoot() ? null : (parent ?? null);
+      const nextFolder = parent?.isRoot() ? null : parent;
       new FileFindModal(this.app, nextFolder).open();
       return;
     }
@@ -533,10 +534,10 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
     this.openNewTab = false;
 
     if (wantsNewTab) {
-      await this.app.workspace.getLeaf("tab").openFile(item);
+      void this.app.workspace.getLeaf("tab").openFile(item);
     } else {
       const leaf = this.app.workspace.getMostRecentLeaf() ?? this.app.workspace.getLeaf(false);
-      await leaf.openFile(item);
+      void leaf.openFile(item);
     }
   }
 }
@@ -574,8 +575,8 @@ class TabSwitcherModal extends Modal {
   private collectLeaves(): WorkspaceLeaf[] {
     const result: WorkspaceLeaf[] = [];
     this.app.workspace.iterateRootLeaves((leaf) => {
-      const view = leaf.view as any;
-      if (!view.file) return;
+      const view = leaf.view;
+      if (!("file" in view) || !view.file) return;
       if (view.getViewType() === "empty") return;
       if (!leaf.getDisplayText()) return;
       result.push(leaf);
@@ -584,8 +585,8 @@ class TabSwitcherModal extends Modal {
   }
 
   private findActiveLeafIndex(): number {
-    const active = this.app.workspace.activeLeaf;
-    const idx = this.leaves.indexOf(active!);
+    const active = this.app.workspace.getMostRecentLeaf();
+    const idx = active ? this.leaves.indexOf(active) : -1;
     return idx >= 0 ? idx : 0;
   }
 
