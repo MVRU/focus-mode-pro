@@ -17,6 +17,7 @@ https://github.com/user-attachments/assets/04a13a24-2602-4762-bda1-2242f467dda8
 https://github.com/user-attachments/assets/68e6cd8f-9cc7-4ab9-9f5f-ddc9ad2f7485
 
 - **Typewriter Mode**: Keeps your active line vertically centered, preventing "bottom-of-the-screen" fatigue.
+- **Acoustic Feedback**: Minimalist acoustic ticks for typing and UI interactions to enhance the sensory writing experience.
 - **Performance Optimized**: Built for speed using native Obsidian APIs and lightweight CSS transitions.
 
 ## Technical Details
@@ -70,28 +71,28 @@ https://github.com/user-attachments/assets/68e6cd8f-9cc7-4ab9-9f5f-ddc9ad2f7485
 
 Transform the vault from a flat file system into a focused knowledge cluster during deep work sessions.
 
-* **Scoped Search**: Restrict the `File Finder` and global search to index only 1st and 2nd-degree connections (links) or notes sharing the same active `#tags`. This eliminates "noise" from unrelated projects.
-* **Focus Lockdown**: An optional "hard-gate" that prevents opening files outside the current semantic scope, mitigating context-switching and "rabbit-hole" browsing.
+- **Scoped Search**: Restrict the `File Finder` and global search to index only 1st and 2nd-degree connections (links) or notes sharing the same active `#tags`. This eliminates "noise" from unrelated projects.
+- **Focus Lockdown**: An optional "hard-gate" that prevents opening files outside the current semantic scope, mitigating context-switching and "rabbit-hole" browsing.
 
 ### 2. UI Noise Suppression (Silent Mode)
 
-* **Toast Interception**: An optional toggle to suppress all Obsidian system notifications and third-party "toasts" while Focus Mode is active.
-* **Zero-Distraction Environment**: Ensure that background sync messages or plugin updates do not interrupt the visual flow of the editor.
+- **Toast Interception**: An optional toggle to suppress all Obsidian system notifications and third-party "toasts" while Focus Mode is active.
+- **Zero-Distraction Environment**: Ensure that background sync messages or plugin updates do not interrupt the visual flow of the editor.
 
 ### 3. Atomic Note Guardrails (Threshold Alerts)
 
 Promote a more modular and interconnected vault by monitoring note density.
 
-* **Character Thresholds**: Set a configurable soft-limit for `.md` files. Once exceeded, a subtle visual indicator appears (e.g., a progress bar or border color shift).
-* **Architectural Incentive**: This encourages the "Atomic Note" principle, signaling the user to refactor long documents into smaller, linked entities to maintain a healthy knowledge graph.
+- **Character Thresholds**: Set a configurable soft-limit for `.md` files. Once exceeded, a subtle visual indicator appears (e.g., a progress bar or border color shift).
+- **Architectural Incentive**: This encourages the "Atomic Note" principle, signaling the user to refactor long documents into smaller, linked entities to maintain a healthy knowledge graph.
 
 ### 4. Live Session Telemetry (Focus Analytics)
 
 A minimalist, toggleable telemetry bar at the bottom of the workspace providing real-time performance data:
 
-* **Flow Duration**: Total time spent in the current Focus Mode session.
-* **Write Velocity**: Average Words Per Minute (WPM) and keystroke consistency.
-* **Focus Depth**: A metric tracking the frequency of window-blur events (times you left Obsidian) to evaluate the quality of the session.
+- **Flow Duration**: Total time spent in the current Focus Mode session.
+- **Write Velocity**: Average Words Per Minute (WPM) and keystroke consistency.
+- **Focus Depth**: A metric tracking the frequency of window-blur events (times you left Obsidian) to evaluate the quality of the session.
 
 ## Contributions
 

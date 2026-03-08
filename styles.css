@@ -1,21 +1,12 @@
 /*
  * Focus Mode Pro — Styles
- * Autora: Marina Milo
- *
- * PHILOSOPHY:
- * - Solo se usan clases propias (focus-*) como scope. Nunca se modifica el
- *   comportamiento global de Obsidian fuera del focus mode activo.
- * - No se hardcodean colores ni variables de temas. Se usan exclusivamente
- *   las variables nativas de Obsidian (--interactive-accent, etc.) y las
- *   propias del plugin (--focus-*).
- * - Las transiciones solo se activan dentro de .focus-mode-active para evitar
- *   interferencias con temas personalizados.
+ * Author: Marina Milo
  */
 
 /* =====================================================
-   TRANSICIONES (solo activas durante el focus mode)
-   Evitar aplicar `transition: all` globalmente porque
-   interfiere con animaciones de los temas.
+   TRANSITIONS (active only during focus mode)
+   Scoped to .focus-mode-active to avoid conflicting
+   with custom theme animations.
 ===================================================== */
 
 .focus-mode-active .workspace-split.mod-left-split,
@@ -40,46 +31,40 @@
 }
 
 /* =====================================================
-   CENTERED WRITING
-   Estrategia para Obsidian 1.7+ (CM6):
-   - En Edit Mode: usar padding en el scroller para centrar el sizer.
-     NO modificar max-width en .cm-content directamente (el contenido
-     interno no soporta layout flex/grid que necesitaría max-width).
-   - En Reading View: usar max-width en .markdown-preview-sizer.
-
-   La clase .focus-centered solo centra; no limita el ancho.
-   La clase .focus-max-width-enabled agrega la restricción de ancho.
+   CENTERED WRITING & WIDTH CONSTRAINTS
+   
+   Strategy for Obsidian 1.7+ (CM6):
+   Instead of aggressively forcing max-width on .cm-sizer,
+   we override Obsidian's native `--file-line-width` variable.
+   This guarantees 100% compatibility across all themes without 
+   breaking internal flex layouts or the text cursor alignment.
 ===================================================== */
 
-/* --- Edit Mode (CM6): Centrado sin límite de ancho --- */
+/* 1. When width constraint is OFF (Focus Full Screen) */
+.focus-mode-active.focus-centered:not(.focus-max-width-enabled) {
+  --file-line-width: 100% !important;
+}
+
+/* 2. When max-width is ON (overriding native Readable Line Length) */
+.focus-mode-active.focus-centered.focus-max-width-enabled {
+  --file-line-width: var(--focus-max-width, 900px) !important;
+}
+
+/* 3. Ensure the container centers in Edit Mode if it does not fill the screen */
 .focus-centered .markdown-source-view.mod-cm6 .cm-scroller {
   justify-content: center;
 }
 
+/* Maintain flexible sizer only when it needs to expand */
 .focus-centered .markdown-source-view.mod-cm6 .cm-sizer {
-  /* Usar el ancho nativo del editor, permitiendo que se expanda */
   min-width: 0;
-  /* Flex para que el contenido use todo el espacio disponible */
-  flex: 1 1 auto;
-  max-width: 100%;
+  max-width: var(--file-line-width) !important;
 }
 
-/* --- Reading View: Centrado sin límite de ancho --- */
+/* Reading View Native Centering */
 .focus-centered .markdown-reading-view .markdown-preview-sizer {
-  margin-left: auto;
-  margin-right: auto;
-  max-width: 100%;
-}
-
-/* --- Edit Mode (CM6): Aplicar Max Width cuando está habilitado --- */
-.focus-centered.focus-max-width-enabled .markdown-source-view.mod-cm6 .cm-sizer {
-  max-width: var(--focus-max-width, 900px);
-  flex: 0 1 var(--focus-max-width, 900px);
-}
-
-/* --- Reading View: Aplicar Max Width cuando está habilitado --- */
-.focus-centered.focus-max-width-enabled .markdown-reading-view .markdown-preview-sizer {
-  max-width: var(--focus-max-width, 900px);
+  max-width: var(--file-line-width) !important;
+  margin-inline: auto;
 }
 
 /* =====================================================
@@ -131,8 +116,8 @@
 
 /* =====================================================
    TYPEWRITER MODE
-   Padding vertical grande para que la línea activa quede
-   visualmente centrada en la pantalla.
+   Large vertical padding so the active line stays
+   visually centered on the screen.
 ===================================================== */
 
 .focus-typewriter .cm-content {
@@ -142,7 +127,7 @@
 
 /* =====================================================
    EXIT BUTTON
-   Usa variables nativas de Obsidian para respetar temas.
+   Uses native Obsidian variables to conform with themes.
 ===================================================== */
 
 .focus-exit-button {
@@ -178,19 +163,19 @@
 
 /* =====================================================
    FILE FUZZY FINDER MODAL
-   El modal hereda toda la estructura visual del Command Palette
-   de Obsidian (prompt-container, prompt-results, etc.).
-   Solo añadimos estilos para el contenido de cada ítem.
+   Inherits the base aesthetic structure from Obsidian's standard
+   Command Palette (prompt-container, prompt-results, etc.).
+   We only inject custom item layout formatting here.
 ===================================================== */
 
 .fmp-file-suggest-item {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  /* El padding lo gestiona Obsidian en .suggestion-item */
+  /* Padding is handled by Obsidian native .suggestion-item */
 }
 
-/* Línea principal: nombre del archivo */
+/* Primary line: file name */
 .fmp-suggest-title {
   font-size: var(--font-ui-medium, 14px);
   color: var(--text-normal);
@@ -201,7 +186,7 @@
   gap: 3px;
 }
 
-/* Línea secundaria: ruta del directorio contenedor */
+/* Secondary line: relative path string */
 .fmp-suggest-path {
   font-size: var(--font-ui-smaller, 11px);
   color: var(--text-muted);
@@ -218,38 +203,47 @@
 
 /* =====================================================
    TAB SWITCHER MODAL
-   Estilo Windows Alt+Tab: modal ancho, grid de cards,
-   estado selected destacado con el accent color del tema.
+   Windows Alt+Tab visual style: wide modal block, grid of cards,
+   selected item state highlighted using active theme's accent color.
 ===================================================== */
 
-/* Sobreescribir el ancho por defecto del .modal */
+/* Override default modal min/max width dimensions to elegantly wrap content rows */
 .fmp-tab-switcher-modal {
-  width: min(92vw, 860px) !important;
-  max-width: 92vw !important;
+  width: fit-content !important;
+  min-width: 320px !important;
+  max-width: min(95vw, 1000px) !important;
+  transition: width 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .fmp-tab-switcher-content {
   padding: 20px 16px 16px;
 }
 
-/* Grid horizontal con scroll si hay muchas tabs */
+/* Responsive fluid grid architecture (Mobile through Desktop constraints) */
 .fmp-tab-switcher-grid {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   gap: 10px;
-  justify-content: center;
+  justify-items: center;
   max-height: 70vh;
   overflow-y: auto;
   padding: 4px 2px;
 }
 
-/* Card individual por tab */
+@media screen and (max-width: 750px) {
+  .fmp-tab-switcher-grid {
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 8px;
+  }
+}
+
+/* Isolated Tab Item Entity */
 .fmp-tab-switcher-item {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 120px;
+  width: 100%;
   padding: 14px 10px 12px;
   border-radius: var(--radius-m, 6px);
   border: 2px solid transparent;
@@ -262,11 +256,18 @@
   user-select: none;
 }
 
+@media screen and (max-width: 750px) {
+  .fmp-tab-switcher-item {
+    padding: 10px 6px;
+    gap: 6px;
+  }
+}
+
 .fmp-tab-switcher-item:hover {
   background: var(--background-modifier-hover);
 }
 
-/* Estado seleccionado */
+/* Selection status styling override */
 .fmp-tab-switcher-item.fmp-is-selected {
   border-color: var(--interactive-accent);
   background: var(--background-modifier-active-hover);
@@ -274,7 +275,7 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
-/* Ícono de la tab */
+/* Container icon element block */
 .fmp-tab-switcher-icon {
   display: flex;
   align-items: center;
@@ -296,7 +297,7 @@
   height: 18px;
 }
 
-/* Nombre del archivo */
+/* File name presentation */
 .fmp-tab-switcher-title {
   font-size: var(--font-ui-smaller, 11px);
   color: var(--text-muted);
@@ -304,7 +305,7 @@
   line-height: 1.3;
   word-break: break-word;
   max-width: 100%;
-  /* Limitar a 2 líneas con ellipsis */
+  /* Limit textual display strictly to 2 lines triggering an ellipsis on overflow */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;

@@ -1,12 +1,15 @@
 {
   "compilerOptions": {
-    "target": "ES6",
+    "target": "ES2018",
     "module": "ESNext",
-    "lib": ["DOM", "ES6"],
+    "lib": ["DOM", "DOM.Iterable", "ES2020"],
     "moduleResolution": "Node",
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "outDir": "dist"
-  }
+  },
+  "exclude": ["node_modules", "tests"]
 }

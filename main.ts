@@ -21,9 +21,7 @@ import {
   setIcon,
 } from "obsidian";
 
-/* =====================================================
-   SETTINGS MODEL
-===================================================== */
+import { SoundManager } from "./audio";
 
 interface FocusModeSettings {
   fontSize: number;
@@ -40,6 +38,9 @@ interface FocusModeSettings {
   maxWidth: number;
   typewriterMode: boolean;
   wasActive: boolean;
+  enableSounds: boolean;
+  enableTypingSounds: boolean;
+  uiVolume: number;
 }
 
 const DEFAULT_SETTINGS: FocusModeSettings = {
@@ -57,11 +58,10 @@ const DEFAULT_SETTINGS: FocusModeSettings = {
   maxWidth: 900,
   typewriterMode: false,
   wasActive: false,
+  enableSounds: true,
+  enableTypingSounds: true,
+  uiVolume: 50,
 };
-
-/* =====================================================
-   MAIN PLUGIN
-===================================================== */
 
 export default class FocusModePro extends Plugin {
   settings!: FocusModeSettings;
@@ -92,6 +92,9 @@ export default class FocusModePro extends Plugin {
   async onload(): Promise<void> {
     await this.loadSettings();
 
+    SoundManager.setEnabled(this.settings.enableSounds);
+    SoundManager.setVolume(this.settings.uiVolume / 100);
+
     this.addCommand({
       id: "toggle-focus-mode",
       name: "Toggle focus mode",
@@ -101,7 +104,10 @@ export default class FocusModePro extends Plugin {
     this.addCommand({
       id: "open-file-finder",
       name: "Open file finder",
-      callback: () => new FileFindModal(this.app).open(),
+      callback: () => {
+        SoundManager.playFileFinderOpen();
+        new FileFindModal(this.app).open();
+      },
     });
 
     this.addCommand({
@@ -109,6 +115,7 @@ export default class FocusModePro extends Plugin {
       name: "Open tab switcher",
       callback: () => {
         if (!this.tabSwitcherOpen) {
+          SoundManager.playTabSwitcherOpen();
           this.tabSwitcherOpen = true;
           new TabSwitcherModal(this.app, this, true, () => {
             this.tabSwitcherOpen = false;
@@ -117,7 +124,6 @@ export default class FocusModePro extends Plugin {
       },
     });
 
-    // Handle Ctrl+Tab for Tab Switcher
     this.registerDomEvent(
       document,
       "keydown",
@@ -134,6 +140,7 @@ export default class FocusModePro extends Plugin {
         evt.stopPropagation();
 
         const forward = !evt.shiftKey;
+        SoundManager.playTabSwitcherOpen();
         this.tabSwitcherOpen = true;
         new TabSwitcherModal(this.app, this, forward, () => {
           this.tabSwitcherOpen = false;
@@ -142,7 +149,6 @@ export default class FocusModePro extends Plugin {
       true,
     );
 
-    // Dynamic vertical centering for typewriter mode
     this.registerEvent(
       // @ts-expect-error - undocumented event
       this.app.workspace.on("cursor-activity", (leaf: WorkspaceLeaf) => {
@@ -158,6 +164,85 @@ export default class FocusModePro extends Plugin {
         }
       }),
     );
+
+    this.registerDomEvent(
+      document,
+      "keydown",
+      (evt: KeyboardEvent) => {
+        if (!this.settings.enableSounds) return;
+
+        const target = evt.target as HTMLElement;
+        if (!target) return;
+
+        if (target.closest(".modal") || target.closest(".prompt")) {
+          if (
+            evt.key === "ArrowUp" ||
+            evt.key === "ArrowDown" ||
+            (evt.ctrlKey && (evt.key === "n" || evt.key === "p"))
+          ) {
+            SoundManager.playNavigation();
+          } else if (evt.key === "Enter") {
+            SoundManager.playSelect();
+          } else if (evt.key === "Escape") {
+            SoundManager.playModalClose();
+          }
+          return;
+        }
+
+        if (evt.key === "Escape") {
+          SoundManager.playModalClose();
+        }
+
+        if (evt.key === "w" && (evt.ctrlKey || evt.metaKey)) {
+          SoundManager.playTabClose();
+        }
+
+        if (this.settings.enableTypingSounds) {
+          if (target.hasClass("cm-content") || target.closest(".cm-content")) {
+            if (evt.key === "Backspace") {
+              if (evt.ctrlKey || evt.metaKey) {
+                SoundManager.playDeleteWord();
+              } else {
+                SoundManager.playDelete();
+              }
+            } else if (evt.key === "Enter") {
+              SoundManager.playType(0.18);
+            } else if (evt.key === "Delete") {
+              SoundManager.playDelete();
+            } else if (evt.key.length === 1 && !evt.ctrlKey && !evt.metaKey && !evt.altKey) {
+              SoundManager.playType();
+            }
+          }
+        }
+      },
+      true,
+    );
+
+    const observer = new MutationObserver((mutations) => {
+      if (!this.settings.enableSounds) return;
+      for (const mutation of mutations) {
+        for (const node of Array.from(mutation.addedNodes)) {
+          if (node instanceof HTMLElement) {
+            if (node.hasClass("modal-container") || node.hasClass("prompt")) {
+              SoundManager.playModalOpen();
+              return;
+            }
+          }
+        }
+        for (const node of Array.from(mutation.removedNodes)) {
+          if (node instanceof HTMLElement) {
+            if (node.hasClass("modal-container") || node.hasClass("prompt")) {
+              SoundManager.playModalClose();
+              return;
+            }
+          }
+        }
+      }
+    });
+
+    observer.observe(document.body, { childList: true });
+
+    this.register(() => observer.disconnect());
 
     this.addRibbonIcon("maximize", "Toggle focus mode", () => this.toggle());
     this.addSettingTab(new FocusModeSettingTab(this.app, this));
@@ -191,6 +276,11 @@ export default class FocusModePro extends Plugin {
   ): Promise<void> {
     this.settings[key] = value;
     await this.saveSettings();
+    if (key === "enableSounds") {
+      SoundManager.setEnabled(value as boolean);
+    } else if (key === "uiVolume") {
+      SoundManager.setVolume((value as number) / 100);
+    }
     if (this.isFocused) {
       this.reapply();
     }
@@ -198,6 +288,8 @@ export default class FocusModePro extends Plugin {
 
   private enable(): void {
     if (this.isFocused) return;
+
+    SoundManager.playFocusModeToggle(true);
 
     this.isFocused = true;
     this.settings.wasActive = true;
@@ -224,6 +316,8 @@ export default class FocusModePro extends Plugin {
 
   private disable(): void {
     if (!this.isFocused) return;
+
+    SoundManager.playFocusModeToggle(false);
 
     this.isFocused = false;
     this.settings.wasActive = false;
@@ -281,11 +375,12 @@ export default class FocusModePro extends Plugin {
 
     const btn = document.body.createEl("button", {
       cls: "focus-exit-button",
-      text: "✕ Exit focus",
       attr: { "aria-label": "Exit focus mode", type: "button" },
     });
+    setIcon(btn, "cross");
+    btn.createSpan({ text: " Exit focus" });
 
-    this.registerDomEvent(btn, "click", () => this.disable());
+    btn.onclick = () => this.disable();
     this.exitButton = btn;
   }
 
@@ -305,10 +400,6 @@ export default class FocusModePro extends Plugin {
   }
 }
 
-/* =====================================================
-   SETTINGS TAB
-===================================================== */
-
 class FocusModeSettingTab extends PluginSettingTab {
   constructor(
     app: App,
@@ -321,6 +412,38 @@ class FocusModeSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     const s = this.plugin.getSettings();
+
+    new Setting(containerEl).setName("Audio & Feedback").setHeading();
+
+    this.addToggle(
+      containerEl,
+      "Enable UI sounds",
+      "Play elegant acoustic ticks when interacting with menus, modales, and settings.",
+      "enableSounds",
+    );
+
+    this.addToggle(
+      containerEl,
+      "Enable typing sounds",
+      "Play minimalist acoustic ticks when typing or deleting characters in the editor.",
+      "enableTypingSounds",
+    );
+
+    new Setting(containerEl)
+      .setName("UI sound volume")
+      .setDesc("Adjust the volume of the UI feedback sounds.")
+      .addSlider((slider) =>
+        slider
+          .setLimits(0, 100, 1)
+          .setValue(s.uiVolume)
+          .setDynamicTooltip()
+          .onChange((v) => {
+            void this.plugin.updateSetting("uiVolume", v);
+            if (this.plugin.getSettings().enableSounds) {
+              SoundManager.playInteraction();
+            }
+          }),
+      );
 
     new Setting(containerEl).setName("Typography").setHeading();
 
@@ -413,16 +536,15 @@ class FocusModeSettingTab extends PluginSettingTab {
       .setName(name)
       .setDesc(desc)
       .addToggle((t) =>
-        t
-          .setValue(!!this.plugin.getSettings()[key])
-          .onChange((v) => void this.plugin.updateSetting(key, v)),
+        t.setValue(!!this.plugin.getSettings()[key]).onChange((v) => {
+          if (this.plugin.getSettings().enableSounds) {
+            SoundManager.playInteraction();
+          }
+          void this.plugin.updateSetting(key, v);
+        }),
       );
   }
 }
-
-/* =====================================================
-   FILE FUZZY FINDER MODAL
-===================================================== */
 
 class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
   private currentFolder: TFolder | null;
@@ -450,11 +572,28 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
       this.chooser?.useSelectedItem(new MouseEvent("click", { metaKey: true }));
       return false;
     });
+
+    this.scope.register([], "ArrowUp", () => {
+      SoundManager.playNavigation();
+      return false;
+    });
+    this.scope.register([], "ArrowDown", () => {
+      SoundManager.playNavigation();
+      return false;
+    });
+    this.scope.register(["Ctrl"], "n", () => {
+      SoundManager.playNavigation();
+      return false;
+    });
+    this.scope.register(["Ctrl"], "p", () => {
+      SoundManager.playNavigation();
+      return false;
+    });
   }
 
   private refreshUI(): void {
-    const path = this.currentFolder ? `📂 /${this.currentFolder.path}/` : "🔍 Vault";
-    this.setPlaceholder(`${path} — Search…`);
+    const path = this.currentFolder ? `/${this.currentFolder.path}/` : "Vault";
+    this.setPlaceholder(`${path} — Search...`);
     this.setInstructions([
       { command: "↑↓", purpose: "navigate" },
       { command: "↵", purpose: "open / expand" },
@@ -493,7 +632,9 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
 
     if (item === this.goUpSentinel) {
       const parent = this.currentFolder?.parent;
-      el.createEl("span", { cls: "fmp-suggest-title fmp-go-up", text: "↑  .." });
+      const titleEl = el.createEl("span", { cls: "fmp-suggest-title fmp-go-up" });
+      setIcon(titleEl, "corner-up-left");
+      titleEl.createSpan({ text: " .." });
       el.createEl("div", {
         cls: "fmp-suggest-path",
         text: parent?.isRoot() ? "/ (vault root)" : `/${parent?.path ?? ""}`,
@@ -507,8 +648,9 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
     const parentPath = showPath && item.parent && !item.parent.isRoot() ? item.parent.path : "";
 
     const titleEl = el.createEl("span", { cls: "fmp-suggest-title" });
-    titleEl.createEl("span", { cls: "fmp-suggest-icon", text: isFolder ? "📁 " : "" });
-    titleEl.createEl("span", { text: name });
+    const iconEl = titleEl.createSpan({ cls: "fmp-suggest-icon" });
+    setIcon(iconEl, isFolder ? "folder" : "file-text");
+    titleEl.createSpan({ text: ` ${name}` });
 
     if (parentPath) {
       el.createEl("div", { cls: "fmp-suggest-path", text: parentPath });
@@ -516,6 +658,8 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
   }
 
   onChooseItem(item: TAbstractFile, _evt: MouseEvent | KeyboardEvent): void {
+    SoundManager.playSelect();
+
     if (item === this.goUpSentinel) {
       const parent = this.currentFolder?.parent ?? null;
       const nextFolder = parent?.isRoot() ? null : parent;
@@ -542,22 +686,13 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
   }
 }
 
-/* =====================================================
-   TAB SWITCHER MODAL
-===================================================== */
-
 class TabSwitcherModal extends Modal {
   private leaves: WorkspaceLeaf[];
   private selectedIndex: number;
   private itemEls: HTMLElement[] = [];
   private onCloseCallback: () => void;
 
-  constructor(
-    app: App,
-    private plugin: FocusModePro,
-    forward: boolean,
-    onCloseCallback: () => void,
-  ) {
+  constructor(app: App, _plugin: FocusModePro, forward: boolean, onCloseCallback: () => void) {
     super(app);
     this.onCloseCallback = onCloseCallback;
     this.leaves = this.collectLeaves();
@@ -605,7 +740,6 @@ class TabSwitcherModal extends Modal {
     this.updateSelection();
     this.scrollToSelected();
 
-    // Hotkeys within modal
     this.scope.register([], "Tab", (evt: KeyboardEvent) => {
       evt.preventDefault();
       this.navigate(1);
@@ -635,14 +769,18 @@ class TabSwitcherModal extends Modal {
       return false;
     });
 
-    this.plugin.registerDomEvent(document, "keyup", (evt: KeyboardEvent) => {
-      if (evt.key === "Control" || evt.key === "Meta") {
-        this.confirmAndClose();
-      }
-    });
+    this.onKeyUp = this.onKeyUp.bind(this);
+    document.addEventListener("keyup", this.onKeyUp);
+  }
+
+  private onKeyUp(evt: KeyboardEvent): void {
+    if (evt.key === "Control" || evt.key === "Meta") {
+      this.confirmAndClose();
+    }
   }
 
   onClose(): void {
+    document.removeEventListener("keyup", this.onKeyUp);
     this.onCloseCallback();
   }
 
@@ -660,22 +798,26 @@ class TabSwitcherModal extends Modal {
 
       item.createEl("div", { cls: "fmp-tab-switcher-title", text: leaf.getDisplayText() });
 
-      this.plugin.registerDomEvent(item, "click", () => {
+      item.onclick = () => {
         this.selectedIndex = i;
         this.confirmAndClose();
-      });
+      };
 
-      this.plugin.registerDomEvent(item, "mouseover", () => {
+      item.onmouseover = () => {
         this.selectedIndex = i;
         this.updateSelection();
-      });
+      };
 
       this.itemEls.push(item);
     }
   }
 
   private navigate(direction: number): void {
-    this.selectedIndex = (this.selectedIndex + direction + this.leaves.length) % this.leaves.length;
+    const nextIdx = (this.selectedIndex + direction + this.leaves.length) % this.leaves.length;
+    if (this.selectedIndex !== nextIdx) {
+      SoundManager.playNavigation();
+    }
+    this.selectedIndex = nextIdx;
     this.updateSelection();
     this.scrollToSelected();
   }
@@ -692,6 +834,7 @@ class TabSwitcherModal extends Modal {
 
   private confirmAndClose(): void {
     const leaf = this.leaves[this.selectedIndex];
+    SoundManager.playSelect();
     this.close();
     if (leaf) {
       this.app.workspace.setActiveLeaf(leaf, { focus: true });
