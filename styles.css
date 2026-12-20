@@ -67,6 +67,18 @@
   margin-inline: auto;
 }
 
+/* Standalone image views only; never scale images embedded in Markdown. */
+.focus-mode-active.focus-fit-images
+  .workspace-leaf-content[data-type="image"]
+  .image-container
+  img {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  object-fit: contain;
+}
+
 /* =====================================================
    HIDE TABS
 ===================================================== */
@@ -74,9 +86,168 @@
 .focus-hide-tabs .workspace-tab-header-container {
   height: 0 !important;
   min-height: 0 !important;
+  flex-basis: 0 !important;
+  padding-block: 0 !important;
+  margin-block: 0 !important;
+  border-block-width: 0 !important;
   opacity: 0 !important;
   overflow: hidden !important;
   pointer-events: none;
+}
+
+/* macOS draws its window controls over the frameless top row. When tabs
+   collapse, transfer the native frame inset to the remaining view header.
+   Only the top-left/right edge tab group needs it; fullscreen is excluded. */
+body.mod-macos.is-hidden-frameless.focus-hide-tabs:not(.is-fullscreen) {
+  --fmp-frame-left-inset: max(0px, var(--frame-left-space, 80px));
+  --fmp-frame-right-inset: max(0px, var(--frame-right-space, 0px));
+}
+
+/* The visible ribbon already occupies part of the 80px traffic-light zone.
+   Do not reserve its width twice when moving the navigation into the top row. */
+body.mod-macos.is-hidden-frameless.focus-hide-tabs.show-ribbon:not(
+    .is-fullscreen,
+    .focus-hide-ribbon,
+    .mod-system-rtl,
+    .is-popout-window
+  ) {
+  --fmp-frame-left-inset: max(0px, calc(80px - var(--ribbon-width, 0px)));
+}
+
+body.mod-macos.is-hidden-frameless.focus-hide-tabs.show-ribbon.mod-system-rtl:not(
+    .is-fullscreen,
+    .focus-hide-ribbon,
+    .is-popout-window
+  ) {
+  --fmp-frame-right-inset: max(0px, calc(80px - var(--ribbon-width, 0px)));
+}
+
+body.mod-macos.is-hidden-frameless.focus-hide-tabs.focus-hide-ribbon:not(.is-fullscreen):not(
+    .mod-system-rtl
+  ) {
+  --fmp-frame-left-inset: 80px;
+}
+
+body.mod-macos.is-hidden-frameless.focus-hide-tabs.focus-hide-ribbon:not(
+    .is-fullscreen
+  ).mod-system-rtl {
+  --fmp-frame-right-inset: 80px;
+}
+
+body.mod-macos.is-hidden-frameless.focus-hide-tabs:not(.is-fullscreen)
+  .workspace-tabs.mod-top-left-space
+  > .workspace-tab-container
+  > .workspace-leaf
+  > .workspace-leaf-content
+  > .view-header {
+  padding-left: calc(var(--size-4-3, 12px) + var(--fmp-frame-left-inset)) !important;
+}
+
+body.mod-macos.is-hidden-frameless.focus-hide-tabs:not(.is-fullscreen)
+  .workspace-tabs.mod-top-right-space
+  > .workspace-tab-container
+  > .workspace-leaf
+  > .workspace-leaf-content
+  > .view-header {
+  padding-right: calc(var(--size-4-3, 12px) + var(--fmp-frame-right-inset)) !important;
+}
+
+/* If the native file header is disabled there is no header to inset.
+   Retain a blank drag strip, rather than letting traffic lights cover content. */
+body.mod-macos.is-hidden-frameless.focus-hide-tabs:not(.is-fullscreen, .show-view-header)
+  .workspace-tabs.mod-top.mod-top-left-space
+  > .workspace-tab-header-container,
+body.mod-macos.is-hidden-frameless.focus-hide-tabs:not(.is-fullscreen, .show-view-header)
+  .workspace-tabs.mod-top.mod-top-right-space
+  > .workspace-tab-header-container {
+  height: var(--header-height, 40px) !important;
+  min-height: var(--header-height, 40px) !important;
+  flex-basis: var(--header-height, 40px) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  -webkit-app-region: drag;
+}
+
+body.mod-macos.is-hidden-frameless.focus-hide-tabs:not(.is-fullscreen, .show-view-header)
+  .workspace-tabs.mod-top
+  > .workspace-tab-header-container
+  > * {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* When the tab strip is removed, themes that use inset editor cards
+   leave a rounded inner frame behind. Flatten only the focus workspace.
+   Keep the native outer window radius and the theme's own palette. */
+body.focus-mode-active.focus-hide-tabs:not(.is-mobile) {
+  --editor-pane-margin: 0px;
+  --editor-border-radius: 0px;
+  --editor-border-width: 0px;
+  --ribbon-border-width: 0px;
+  --ribbon-radius: 0px;
+  --ribbon-margin-bottom: 0px;
+  --fmp-chrome-background: var(--titlebar-background, var(--background-secondary));
+  --fmp-chrome-height: var(--header-height, 40px);
+}
+
+body.focus-mode-active.focus-hide-tabs:not(.is-mobile)
+  .workspace-split.mod-root
+  .workspace-tabs
+  > .workspace-tab-container {
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+body.focus-mode-active.focus-hide-tabs:not(.is-mobile)
+  .workspace-split.mod-root
+  .workspace-leaf-content {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+}
+
+/* Resolve the inherited window-row height on the body before theme-specific
+   view-header overrides (Primary uses 38px in the header versus 46px on the ribbon). */
+body.focus-mode-active.focus-hide-tabs.show-view-header:not(.is-mobile)
+  .workspace-split.mod-root
+  .view-header {
+  --header-height: var(--fmp-chrome-height);
+  height: var(--fmp-chrome-height) !important;
+  min-height: var(--fmp-chrome-height) !important;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--divider-color, var(--background-modifier-border)) !important;
+}
+
+/* The ribbon starts under the same row. Extend the existing divider across
+   its native drag region so it meets the file header without a step. */
+body.focus-mode-active.focus-hide-tabs.show-view-header:not(.is-mobile, .focus-hide-ribbon)
+  .workspace-ribbon.mod-primary {
+  margin-top: var(--fmp-chrome-height) !important;
+}
+
+body.focus-mode-active.focus-hide-tabs:not(.is-mobile) .workspace-split.mod-root .view-header {
+  background: var(--fmp-chrome-background) !important;
+  border-radius: 0 !important;
+}
+
+body.focus-mode-active.focus-hide-tabs:not(.is-mobile):not(.focus-hide-ribbon)
+  .workspace-ribbon.mod-left,
+body.focus-mode-active.focus-hide-tabs:not(.is-mobile):not(.focus-hide-ribbon)
+  .workspace-ribbon.mod-left::before {
+  background: var(--fmp-chrome-background) !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin-bottom: 0 !important;
+}
+
+body.focus-mode-active.focus-hide-tabs.show-view-header:not(.is-mobile, .focus-hide-ribbon)
+  .workspace-ribbon.mod-primary::before {
+  height: var(--fmp-chrome-height) !important;
+  border-bottom: 1px solid var(--divider-color, var(--background-modifier-border)) !important;
 }
 
 /* =====================================================
@@ -106,6 +277,7 @@
 ===================================================== */
 
 .focus-hide-ribbon .workspace-ribbon.mod-left {
+  flex: 0 0 0 !important;
   width: 0 !important;
   min-width: 0 !important;
   padding: 0 !important;
@@ -116,13 +288,13 @@
 
 /* =====================================================
    TYPEWRITER MODE
-   Large vertical padding so the active line stays
-   visually centered on the screen.
+   Only reserve space after the document, so the last line can center
+   without inserting a gap between Obsidian’s title/properties and editor.
+   Near the start, normal scroll bounds take precedence over centering.
 ===================================================== */
 
-.focus-typewriter .cm-content {
-  padding-top: 40vh !important;
-  padding-bottom: 40vh !important;
+.fmp-typewriter .cm-content {
+  padding-bottom: 50vh !important;
 }
 
 /* =====================================================
@@ -316,4 +488,249 @@
 .fmp-tab-switcher-item.fmp-is-selected .fmp-tab-switcher-title {
   color: var(--text-normal);
   font-weight: 500;
+}
+
+/* Enhanced CodeMirror caret. Native marker coordinates/selection stay intact. */
+.fmp-caret {
+  --fmp-caret-width: 3px;
+}
+.fmp-caret-width-1 {
+  --fmp-caret-width: 1px;
+}
+.fmp-caret-width-2 {
+  --fmp-caret-width: 2px;
+}
+.fmp-caret-width-3 {
+  --fmp-caret-width: 3px;
+}
+.fmp-caret-width-4 {
+  --fmp-caret-width: 4px;
+}
+.fmp-caret-width-5 {
+  --fmp-caret-width: 5px;
+}
+
+.fmp-caret .cm-cursorLayer {
+  animation: none !important;
+}
+.fmp-caret .cm-cursorLayer .cm-cursor {
+  border-left: 0 !important;
+  margin-left: 0 !important;
+}
+.fmp-caret .cm-cursorLayer .cm-cursor::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--fmp-caret-width) / -2);
+  width: var(--fmp-caret-width);
+  border-radius: 1px;
+  background: var(--fmp-caret-color, var(--caret-color, var(--text-normal, currentColor)));
+  transform-origin: center;
+  animation-duration: 1.2s;
+  animation-iteration-count: infinite;
+  animation-delay: 0.15s;
+  animation-name: var(--fmp-caret-animation, none);
+}
+.fmp-caret-expand {
+  --fmp-caret-animation: fmp-expand-a;
+}
+.fmp-caret-expand.fmp-caret-restart {
+  --fmp-caret-animation: fmp-expand-b;
+}
+.fmp-caret-blink {
+  --fmp-caret-animation: fmp-blink-a;
+}
+.fmp-caret-blink.fmp-caret-restart {
+  --fmp-caret-animation: fmp-blink-b;
+}
+.fmp-caret-smooth {
+  --fmp-caret-animation: fmp-smooth-a;
+}
+.fmp-caret-smooth.fmp-caret-restart {
+  --fmp-caret-animation: fmp-smooth-b;
+}
+.fmp-caret-phase {
+  --fmp-caret-animation: fmp-phase-a;
+}
+.fmp-caret-phase.fmp-caret-restart {
+  --fmp-caret-animation: fmp-phase-b;
+}
+.fmp-caret-solid {
+  --fmp-caret-animation: none;
+}
+
+.fmp-caret-motion .cm-cursorLayer .cm-cursor {
+  transition: none !important;
+}
+.fmp-caret-selection .cm-cursorLayer .cm-cursor::after {
+  animation: none;
+}
+
+@keyframes fmp-expand-a {
+  0%,
+  38%,
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  68% {
+    transform: scaleY(0.12);
+    opacity: 0.35;
+  }
+}
+@keyframes fmp-expand-b {
+  0%,
+  38%,
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  68% {
+    transform: scaleY(0.12);
+    opacity: 0.35;
+  }
+}
+@keyframes fmp-blink-a {
+  0%,
+  49.99%,
+  100% {
+    opacity: 1;
+  }
+  50%,
+  99.99% {
+    opacity: 0;
+  }
+}
+@keyframes fmp-blink-b {
+  0%,
+  49.99%,
+  100% {
+    opacity: 1;
+  }
+  50%,
+  99.99% {
+    opacity: 0;
+  }
+}
+@keyframes fmp-smooth-a {
+  0%,
+  30%,
+  100% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.1;
+  }
+}
+@keyframes fmp-smooth-b {
+  0%,
+  30%,
+  100% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.1;
+  }
+}
+@keyframes fmp-phase-a {
+  0%,
+  42% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fmp-phase-b {
+  0%,
+  42% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fmp-caret .cm-cursorLayer .cm-cursor {
+    transition: none !important;
+  }
+  .fmp-caret .cm-cursorLayer .cm-cursor::after {
+    animation: none !important;
+  }
+}
+
+/* Theme-aware cursor palette: each option has a visible, labeled swatch. */
+.fmp-caret-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+  gap: 8px;
+  margin: 4px 0 16px;
+}
+
+.fmp-caret-palette-grid .fmp-caret-color-tile {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: start;
+  gap: 9px;
+  height: auto;
+  min-height: 52px;
+  padding: 7px 9px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-primary);
+  box-shadow: none;
+  cursor: pointer;
+  color: var(--text-normal);
+}
+
+.fmp-caret-palette-grid .fmp-caret-color-tile:hover {
+  background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border-hover);
+}
+
+.fmp-caret-palette-grid .fmp-caret-color-tile[aria-pressed="true"] {
+  outline: 2px solid var(--text-accent, var(--interactive-accent));
+  outline-offset: -1px;
+  background: var(--background-modifier-hover);
+}
+.fmp-caret-palette-grid .fmp-caret-color-tile:focus-visible {
+  outline: 2px solid var(--text-accent, var(--interactive-accent));
+  outline-offset: 2px;
+}
+.fmp-caret-color-swatch {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border-hover, var(--background-modifier-border));
+  box-sizing: border-box;
+}
+.fmp-caret-swatch-fallback {
+  background: var(--caret-color, var(--text-normal));
+}
+.fmp-caret-color-details {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.fmp-caret-color-label {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium, 500);
+  line-height: 1.2;
+  white-space: normal;
+}
+.fmp-caret-color-hex {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-family: var(--font-monospace);
+  line-height: 1.2;
 }

@@ -8,10 +8,12 @@
 
 import {
   App,
+  ColorComponent,
+  TextComponent,
   FuzzySuggestModal,
-  MarkdownView,
   Modal,
   Plugin,
+  Platform,
   PluginSettingTab,
   Setting,
   TAbstractFile,
@@ -21,7 +23,19 @@ import {
   setIcon,
 } from "obsidian";
 
+import type { Extension } from "@codemirror/state";
 import { SoundManager } from "./audio";
+import { typewriterExtension } from "./typewriter";
+import { PdfWidthController } from "./content-fit";
+import { createCaretExtension, normalizeCaretStyle, type CaretStyle } from "./caret";
+import {
+  normalizeCaretColor,
+  normalizeHex,
+  themeCaretPalette,
+  THEME_CARET_COLORS,
+  type CaretColor,
+} from "./caret-colors";
+import { renderCaretPalette } from "./caret-palette";
 
 interface FocusModeSettings {
   fontSize: number;
@@ -34,9 +48,19 @@ interface FocusModeSettings {
   animationDuration: number;
   rememberState: boolean;
   centerWriting: boolean;
+  fitNonMarkdown: boolean;
+  fitPdf: boolean;
+  fitImages: boolean;
   enableMaxWidth: boolean;
   maxWidth: number;
   typewriterMode: boolean;
+  enhancedCaret: boolean;
+  caretStyle: CaretStyle;
+  caretWidth: number;
+  caretColor: CaretColor;
+  caretHex: string;
+  smoothCaret: boolean;
+  useCtrlTab: boolean;
   wasActive: boolean;
   enableSounds: boolean;
   enableTypingSounds: boolean;
@@ -54,9 +78,19 @@ const DEFAULT_SETTINGS: FocusModeSettings = {
   animationDuration: 300,
   rememberState: true,
   centerWriting: true,
+  fitNonMarkdown: true,
+  fitPdf: true,
+  fitImages: true,
   enableMaxWidth: false,
   maxWidth: 900,
   typewriterMode: false,
+  enhancedCaret: true,
+  caretStyle: "expand",
+  caretWidth: 3,
+  caretColor: "theme",
+  caretHex: "#FFFFFF",
+  smoothCaret: true,
+  useCtrlTab: true,
   wasActive: false,
   enableSounds: true,
   enableTypingSounds: true,
@@ -67,7 +101,10 @@ export default class FocusModePro extends Plugin {
   settings!: FocusModeSettings;
   private isFocused = false;
   private exitButton: HTMLElement | null = null;
-  private tabSwitcherOpen = false;
+  private tabSwitcher: TabSwitcherModal | null = null;
+  private readonly editorExtensions: Extension[] = [];
+  private readonly pdfWidth = new PdfWidthController();
+  private pdfFitTimer: number | null = null;
 
   private leftSplitWasCollapsed = false;
   private rightSplitWasCollapsed = false;
@@ -78,8 +115,8 @@ export default class FocusModePro extends Plugin {
     "focus-hide-properties",
     "focus-hide-status",
     "focus-hide-ribbon",
-    "focus-typewriter",
     "focus-centered",
+    "focus-fit-images",
     "focus-max-width-enabled",
   ] as const;
 
@@ -94,16 +131,21 @@ export default class FocusModePro extends Plugin {
 
     SoundManager.setEnabled(this.settings.enableSounds);
     SoundManager.setVolume(this.settings.uiVolume / 100);
+    this.configureEditorExtensions();
+    this.registerEditorExtension(this.editorExtensions);
 
     this.addCommand({
       id: "toggle-focus-mode",
       name: "Toggle focus mode",
+      hotkeys: [{ modifiers: ["Mod", "Alt"], key: "Z" }],
       callback: () => this.toggle(),
     });
 
     this.addCommand({
       id: "open-file-finder",
       name: "Open file finder",
+      // Keep Find (Mod+F), global search (Mod+Shift+F), and macOS replace (Mod+Alt+F) intact.
+      hotkeys: [{ modifiers: Platform.isMacOS ? ["Ctrl", "Shift"] : ["Mod", "Alt"], key: "F" }],
       callback: () => {
         SoundManager.playFileFinderOpen();
         new FileFindModal(this.app).open();
@@ -111,59 +153,66 @@ export default class FocusModePro extends Plugin {
     });
 
     this.addCommand({
-      id: "open-tab-switcher",
-      name: "Open tab switcher",
+      id: "toggle-typewriter-mode",
+      name: "Toggle typewriter mode",
+      hotkeys: [{ modifiers: ["Mod", "Alt"], key: "T" }],
       callback: () => {
-        if (!this.tabSwitcherOpen) {
-          SoundManager.playTabSwitcherOpen();
-          this.tabSwitcherOpen = true;
-          new TabSwitcherModal(this.app, this, true, () => {
-            this.tabSwitcherOpen = false;
-          }).open();
-        }
+        SoundManager.playInteraction();
+        void this.updateSetting("typewriterMode", !this.settings.typewriterMode);
       },
     });
 
-    this.registerDomEvent(
-      document,
-      "keydown",
-      (evt: KeyboardEvent) => {
-        if (!(evt.ctrlKey || evt.metaKey) || evt.key !== "Tab") return;
+    this.addCommand({
+      id: "open-tab-switcher",
+      name: "Open tab switcher",
+      callback: () => this.openTabSwitcher(true, false),
+    });
 
-        if (this.tabSwitcherOpen) {
+    // Reserve Ctrl+Tab deliberately, before Obsidian's document-level shortcuts.
+    // Cmd+Tab / Alt+Tab remain OS application shortcuts.
+    this.registerDomEvent(
+      window,
+      "keydown",
+      (evt) => {
+        if (this.tabSwitcher && evt.key === "Escape") {
           evt.preventDefault();
-          evt.stopPropagation();
+          evt.stopImmediatePropagation();
+          SoundManager.playModalClose();
+          this.tabSwitcher.close();
           return;
         }
-
+        if (
+          !this.settings.useCtrlTab ||
+          evt.key !== "Tab" ||
+          !evt.ctrlKey ||
+          evt.metaKey ||
+          evt.altKey
+        ) {
+          return;
+        }
+        if (this.tabSwitcher) {
+          this.tabSwitcher.navigate(evt.shiftKey ? -1 : 1);
+        } else if (!this.openTabSwitcher(!evt.shiftKey, true)) {
+          return; // No usable tabs: preserve Obsidian's native behavior.
+        }
         evt.preventDefault();
-        evt.stopPropagation();
-
-        const forward = !evt.shiftKey;
-        SoundManager.playTabSwitcherOpen();
-        this.tabSwitcherOpen = true;
-        new TabSwitcherModal(this.app, this, forward, () => {
-          this.tabSwitcherOpen = false;
-        }).open();
+        evt.stopImmediatePropagation();
       },
       true,
     );
-
-    this.registerEvent(
-      // @ts-expect-error - undocumented event
-      this.app.workspace.on("cursor-activity", (leaf: WorkspaceLeaf) => {
-        if (this.isFocused && this.settings.typewriterMode) {
-          const view = leaf.view;
-          if (view instanceof MarkdownView) {
-            const editor = view.editor;
-            if (editor) {
-              const cursor = editor.getCursor();
-              editor.scrollIntoView({ from: cursor, to: cursor }, true);
-            }
-          }
+    this.registerDomEvent(
+      window,
+      "keyup",
+      (evt) => {
+        if (evt.key === "Control" && this.tabSwitcher?.confirmOnControlRelease) {
+          evt.preventDefault();
+          evt.stopImmediatePropagation();
+          this.tabSwitcher.confirmAndClose();
         }
-      }),
+      },
+      true,
     );
+    this.registerDomEvent(window, "blur", () => this.tabSwitcher?.close());
 
     this.registerDomEvent(
       document,
@@ -181,16 +230,10 @@ export default class FocusModePro extends Plugin {
             (evt.ctrlKey && (evt.key === "n" || evt.key === "p"))
           ) {
             SoundManager.playNavigation();
-          } else if (evt.key === "Enter") {
-            SoundManager.playSelect();
-          } else if (evt.key === "Escape") {
+          } else if (evt.key === "Escape" && target.closest(".fmp-audio-owned")) {
             SoundManager.playModalClose();
           }
           return;
-        }
-
-        if (evt.key === "Escape") {
-          SoundManager.playModalClose();
         }
 
         if (evt.key === "w" && (evt.ctrlKey || evt.metaKey)) {
@@ -209,6 +252,13 @@ export default class FocusModePro extends Plugin {
               SoundManager.playType(0.18);
             } else if (evt.key === "Delete") {
               SoundManager.playDelete();
+            } else if (
+              (evt.key === "ArrowUp" || evt.key === "ArrowDown") &&
+              !evt.ctrlKey &&
+              !evt.metaKey &&
+              !evt.altKey
+            ) {
+              SoundManager.playType();
             } else if (evt.key.length === 1 && !evt.ctrlKey && !evt.metaKey && !evt.altKey) {
               SoundManager.playType();
             }
@@ -220,23 +270,18 @@ export default class FocusModePro extends Plugin {
 
     const observer = new MutationObserver((mutations) => {
       if (!this.settings.enableSounds) return;
-      for (const mutation of mutations) {
-        for (const node of Array.from(mutation.addedNodes)) {
-          if (node instanceof HTMLElement) {
-            if (node.hasClass("modal-container") || node.hasClass("prompt")) {
-              SoundManager.playModalOpen();
-              return;
-            }
-          }
-        }
-        for (const node of Array.from(mutation.removedNodes)) {
-          if (node instanceof HTMLElement) {
-            if (node.hasClass("modal-container") || node.hasClass("prompt")) {
-              SoundManager.playModalClose();
-              return;
-            }
-          }
-        }
+      const isNativeDialog = (node: Node): boolean =>
+        node instanceof HTMLElement &&
+        node.matches(".modal-container, .prompt") &&
+        !node.matches(".fmp-audio-owned") &&
+        !node.querySelector(".fmp-audio-owned");
+      // A single dialog replacement is one interaction; prefer its opening.
+      if (mutations.some((mutation) => Array.from(mutation.addedNodes).some(isNativeDialog))) {
+        SoundManager.playModalOpen();
+      } else if (
+        mutations.some((mutation) => Array.from(mutation.removedNodes).some(isNativeDialog))
+      ) {
+        SoundManager.playModalClose();
       }
     });
 
@@ -255,7 +300,20 @@ export default class FocusModePro extends Plugin {
   }
 
   onunload(): void {
+    this.tabSwitcher?.close();
     this.disable();
+  }
+
+  private openTabSwitcher(forward: boolean, confirmOnControlRelease: boolean): boolean {
+    if (this.tabSwitcher) return true;
+    const modal = new TabSwitcherModal(this.app, forward, confirmOnControlRelease, () => {
+      if (this.tabSwitcher === modal) this.tabSwitcher = null;
+    });
+    if (!modal.hasTabs) return false;
+    this.tabSwitcher = modal;
+    SoundManager.playTabSwitcherOpen();
+    modal.open();
+    return true;
   }
 
   public toggle(): void {
@@ -275,6 +333,21 @@ export default class FocusModePro extends Plugin {
     value: FocusModeSettings[K],
   ): Promise<void> {
     this.settings[key] = value;
+    if (
+      [
+        "typewriterMode",
+        "enhancedCaret",
+        "caretStyle",
+        "caretWidth",
+        "smoothCaret",
+        "caretColor",
+        "caretHex",
+      ].includes(key)
+    ) {
+      this.configureEditorExtensions();
+      this.app.workspace.updateOptions();
+    }
+    if (key === "useCtrlTab" && !value) this.tabSwitcher?.close();
     await this.saveSettings();
     if (key === "enableSounds") {
       SoundManager.setEnabled(value as boolean);
@@ -283,6 +356,22 @@ export default class FocusModePro extends Plugin {
     }
     if (this.isFocused) {
       this.reapply();
+    }
+  }
+
+  private configureEditorExtensions(): void {
+    this.editorExtensions.length = 0;
+    if (this.settings.typewriterMode) this.editorExtensions.push(typewriterExtension);
+    if (this.settings.enhancedCaret) {
+      this.editorExtensions.push(
+        createCaretExtension(
+          this.settings.caretStyle,
+          this.settings.smoothCaret,
+          this.settings.caretWidth,
+          this.settings.caretColor,
+          this.settings.caretHex,
+        ),
+      );
     }
   }
 
@@ -311,6 +400,7 @@ export default class FocusModePro extends Plugin {
       this.createExitButton();
     }
 
+    this.updateContentFit();
     void this.saveSettings();
   }
 
@@ -321,6 +411,7 @@ export default class FocusModePro extends Plugin {
 
     this.isFocused = false;
     this.settings.wasActive = false;
+    this.updateContentFit();
 
     document.body.classList.remove(...FocusModePro.BODY_CLASSES);
 
@@ -343,6 +434,26 @@ export default class FocusModePro extends Plugin {
   private reapply(): void {
     this.applyVisualState();
     this.applyCSSVariables();
+    this.updateContentFit();
+  }
+
+  private updateContentFit(): void {
+    const enabled = this.isFocused && this.settings.fitNonMarkdown;
+    document.body.classList.toggle("focus-fit-images", enabled && this.settings.fitImages);
+    if (enabled && this.settings.fitPdf) {
+      // PDF.js initializes asynchronously after a deferred tab becomes active.
+      if (this.pdfFitTimer === null) {
+        const fit = () => this.pdfWidth.sync(this.app.workspace.getMostRecentLeaf());
+        fit();
+        this.pdfFitTimer = window.setInterval(fit, 350);
+      }
+    } else {
+      if (this.pdfFitTimer !== null) {
+        window.clearInterval(this.pdfFitTimer);
+        this.pdfFitTimer = null;
+      }
+      this.pdfWidth.restore();
+    }
   }
 
   private applyVisualState(): void {
@@ -353,7 +464,6 @@ export default class FocusModePro extends Plugin {
     classList.toggle("focus-hide-properties", s.hideProperties);
     classList.toggle("focus-hide-status", s.hideStatusBar);
     classList.toggle("focus-hide-ribbon", s.hideRibbon);
-    classList.toggle("focus-typewriter", s.typewriterMode);
     classList.toggle("focus-centered", s.centerWriting);
     classList.toggle("focus-max-width-enabled", s.centerWriting && s.enableMaxWidth);
   }
@@ -495,6 +605,28 @@ class FocusModeSettingTab extends PluginSettingTab {
       }
     }
 
+    new Setting(containerEl).setName("Content fitting").setHeading();
+    this.addToggle(
+      containerEl,
+      "Fit non-Markdown content",
+      "Fit supported non-Markdown views while focus mode is active. Disable for Markdown-only fitting.",
+      "fitNonMarkdown",
+    );
+    if (s.fitNonMarkdown) {
+      this.addToggle(
+        containerEl,
+        "Fit PDFs to width",
+        "Use the PDF viewer’s native fit-width zoom; restore its prior zoom when leaving focus mode.",
+        "fitPdf",
+      );
+      this.addToggle(
+        containerEl,
+        "Fit images to width",
+        "Expand standalone images to fill the available width while preserving their aspect ratio.",
+        "fitImages",
+      );
+    }
+
     new Setting(containerEl).setName("Visibility").setHeading();
 
     this.addToggle(containerEl, "Hide sidebars", "Collapse side panels.", "hideSidebars");
@@ -508,8 +640,114 @@ class FocusModeSettingTab extends PluginSettingTab {
     this.addToggle(
       containerEl,
       "Typewriter mode",
-      "Keep active line centered vertically.",
+      "Keep the active line vertically centered while editing. Temporarily pauses while selecting text.",
       "typewriterMode",
+    );
+    new Setting(containerEl).setName("Text cursor").setHeading();
+    this.addToggle(
+      containerEl,
+      "Enhanced text cursor",
+      "Use a thicker, theme-aware writing cursor in Markdown editors.",
+      "enhancedCaret",
+    );
+    if (s.enhancedCaret) {
+      new Setting(containerEl)
+        .setName("Cursor blinking")
+        .setDesc("Choose a blinking animation, inspired by VS Code.")
+        .addDropdown((dropdown) =>
+          dropdown
+            .addOptions({
+              expand: "Expand",
+              blink: "Blink",
+              smooth: "Smooth",
+              phase: "Phase",
+              solid: "Solid",
+            })
+            .setValue(normalizeCaretStyle(s.caretStyle))
+            .onChange(
+              (value) => void this.plugin.updateSetting("caretStyle", normalizeCaretStyle(value)),
+            ),
+        );
+      new Setting(containerEl)
+        .setName("Cursor width")
+        .setDesc("Thickness of the text cursor in pixels.")
+        .addSlider((slider) =>
+          slider
+            .setLimits(1, 5, 1)
+            .setValue(s.caretWidth)
+            .setDynamicTooltip()
+            .onChange((value) => void this.plugin.updateSetting("caretWidth", value)),
+        );
+      const activeView = this.app.workspace.getMostRecentLeaf()?.view.containerEl;
+      const palette = themeCaretPalette(
+        activeView?.querySelector<HTMLElement>(".cm-editor") ?? activeView ?? document.body,
+      );
+      const selectedColor = normalizeCaretColor(s.caretColor);
+      if (selectedColor !== "custom" && !(selectedColor in palette)) {
+        palette[selectedColor] = {
+          label: THEME_CARET_COLORS[selectedColor].label + " (theme fallback)",
+          hex: palette.theme.hex,
+        };
+      }
+      palette.custom = { label: "Custom HEX color", hex: normalizeHex(s.caretHex) ?? "#FFFFFF" };
+      new Setting(containerEl)
+        .setName("Cursor color")
+        .setDesc(
+          "Choose a visible color sample from your active theme, or enter a custom HEX color.",
+        );
+      const customContainer = containerEl.createDiv("fmp-caret-custom-color");
+      const paletteView = renderCaretPalette(containerEl, palette, selectedColor, (value) => {
+        SoundManager.playInteraction();
+        const selected = normalizeCaretColor(value);
+        void this.plugin.updateSetting("caretColor", selected);
+        showCustom(selected);
+      });
+      // Keep the custom input directly beneath the palette.
+      containerEl.appendChild(customContainer);
+      const showCustom = (selected: CaretColor) => {
+        customContainer.empty();
+        if (selected !== "custom") return;
+        const hex = normalizeHex(this.plugin.getSettings().caretHex) ?? "#FFFFFF";
+        let picker: ColorComponent | undefined;
+        let text: TextComponent | undefined;
+        new Setting(customContainer)
+          .setName("Custom cursor color")
+          .setDesc("Pick a color or enter a HEX value, e.g. #F2C94C.")
+          .addColorPicker((component) => {
+            picker = component;
+            component.setValue(hex).onChange((value) => {
+              const color = normalizeHex(value);
+              if (!color) return;
+              text?.setValue(color);
+              paletteView.updateColor("custom", color);
+              void this.plugin.updateSetting("caretHex", color);
+            });
+          })
+          .addText((component) => {
+            text = component;
+            component.setValue(hex).onChange((value) => {
+              const color = normalizeHex(value);
+              if (!color) return;
+              picker?.setValue(color);
+              paletteView.updateColor("custom", color);
+              void this.plugin.updateSetting("caretHex", color);
+            });
+          });
+      };
+      showCustom(selectedColor);
+      this.addToggle(
+        containerEl,
+        "Smooth caret animation",
+        "Animate cursor movement between characters and lines. Respects the system's reduced-motion preference.",
+        "smoothCaret",
+      );
+    }
+    new Setting(containerEl).setName("Keyboard navigation").setHeading();
+    this.addToggle(
+      containerEl,
+      "Use Ctrl+Tab switcher",
+      "Replace Obsidian’s native Ctrl+Tab navigation with the visual tab switcher. Turn off to keep native behavior.",
+      "useCtrlTab",
     );
     this.addToggle(containerEl, "Show exit button", "Show floating exit button.", "showExitButton");
     this.addToggle(containerEl, "Remember state", "Restore focus mode on launch.", "rememberState");
@@ -541,6 +779,7 @@ class FocusModeSettingTab extends PluginSettingTab {
             SoundManager.playInteraction();
           }
           void this.plugin.updateSetting(key, v);
+          if (key === "fitNonMarkdown" || key === "enhancedCaret") this.display();
         }),
       );
   }
@@ -549,46 +788,22 @@ class FocusModeSettingTab extends PluginSettingTab {
 class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
   private currentFolder: TFolder | null;
   private readonly goUpSentinel: TFolder;
-  private openNewTab = false;
 
   constructor(app: App, startFolder: TFolder | null = null) {
     super(app);
+    this.containerEl.addClass("fmp-audio-owned");
     this.currentFolder = startFolder;
     const root = app.vault.getRoot();
     if (!(root instanceof TFolder)) throw new Error("Vault root is not a folder.");
     this.goUpSentinel = root;
     this.refreshUI();
 
-    this.scope.register(["Ctrl"], "Enter", () => {
-      this.openNewTab = true;
-      // @ts-expect-error - undocumented Obsidian UI API
-      this.chooser?.useSelectedItem(new MouseEvent("click", { ctrlKey: true }));
-      return false;
-    });
-
-    this.scope.register(["Meta"], "Enter", () => {
-      this.openNewTab = true;
-      // @ts-expect-error - undocumented Obsidian UI API
-      this.chooser?.useSelectedItem(new MouseEvent("click", { metaKey: true }));
-      return false;
-    });
-
-    this.scope.register([], "ArrowUp", () => {
-      SoundManager.playNavigation();
-      return false;
-    });
-    this.scope.register([], "ArrowDown", () => {
-      SoundManager.playNavigation();
-      return false;
-    });
-    this.scope.register(["Ctrl"], "n", () => {
-      SoundManager.playNavigation();
-      return false;
-    });
-    this.scope.register(["Ctrl"], "p", () => {
-      SoundManager.playNavigation();
-      return false;
-    });
+    for (const modifier of ["Ctrl", "Meta"] as const) {
+      this.scope.register([modifier], "Enter", (evt) => {
+        this.selectActiveSuggestion(evt);
+        return false;
+      });
+    }
   }
 
   private refreshUI(): void {
@@ -597,7 +812,7 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
     this.setInstructions([
       { command: "↑↓", purpose: "navigate" },
       { command: "↵", purpose: "open / expand" },
-      { command: "ctrl+↵", purpose: "open in new tab" },
+      { command: Platform.isMacOS ? "⌘+↵" : "ctrl+↵", purpose: "open in new tab" },
       { command: "esc", purpose: "close" },
     ]);
   }
@@ -657,7 +872,7 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
     }
   }
 
-  onChooseItem(item: TAbstractFile, _evt: MouseEvent | KeyboardEvent): void {
+  onChooseItem(item: TAbstractFile, evt: MouseEvent | KeyboardEvent): void {
     SoundManager.playSelect();
 
     if (item === this.goUpSentinel) {
@@ -674,8 +889,7 @@ class FileFindModal extends FuzzySuggestModal<TAbstractFile> {
 
     if (!(item instanceof TFile)) return;
 
-    const wantsNewTab = this.openNewTab;
-    this.openNewTab = false;
+    const wantsNewTab = evt.ctrlKey || evt.metaKey;
 
     if (wantsNewTab) {
       void this.app.workspace.getLeaf("tab").openFile(item);
@@ -692,8 +906,14 @@ class TabSwitcherModal extends Modal {
   private itemEls: HTMLElement[] = [];
   private onCloseCallback: () => void;
 
-  constructor(app: App, _plugin: FocusModePro, forward: boolean, onCloseCallback: () => void) {
+  constructor(
+    app: App,
+    forward: boolean,
+    readonly confirmOnControlRelease: boolean,
+    onCloseCallback: () => void,
+  ) {
     super(app);
+    this.containerEl.addClass("fmp-audio-owned");
     this.onCloseCallback = onCloseCallback;
     this.leaves = this.collectLeaves();
 
@@ -707,12 +927,15 @@ class TabSwitcherModal extends Modal {
     }
   }
 
+  get hasTabs(): boolean {
+    return this.leaves.length > 0;
+  }
+
   private collectLeaves(): WorkspaceLeaf[] {
     const result: WorkspaceLeaf[] = [];
     this.app.workspace.iterateRootLeaves((leaf) => {
-      const view = leaf.view;
-      if (!("file" in view) || !view.file) return;
-      if (view.getViewType() === "empty") return;
+      const state = leaf.getViewState();
+      if (!state.state?.file || state.type === "empty") return;
       if (!leaf.getDisplayText()) return;
       result.push(leaf);
     });
@@ -756,31 +979,9 @@ class TabSwitcherModal extends Modal {
       this.confirmAndClose();
       return false;
     });
-
-    this.scope.register(["Ctrl"], "Tab", (evt: KeyboardEvent) => {
-      evt.preventDefault();
-      this.navigate(1);
-      return false;
-    });
-
-    this.scope.register(["Ctrl", "Shift"], "Tab", (evt: KeyboardEvent) => {
-      evt.preventDefault();
-      this.navigate(-1);
-      return false;
-    });
-
-    this.onKeyUp = this.onKeyUp.bind(this);
-    document.addEventListener("keyup", this.onKeyUp);
-  }
-
-  private onKeyUp(evt: KeyboardEvent): void {
-    if (evt.key === "Control" || evt.key === "Meta") {
-      this.confirmAndClose();
-    }
   }
 
   onClose(): void {
-    document.removeEventListener("keyup", this.onKeyUp);
     this.onCloseCallback();
   }
 
@@ -812,7 +1013,7 @@ class TabSwitcherModal extends Modal {
     }
   }
 
-  private navigate(direction: number): void {
+  navigate(direction: number): void {
     const nextIdx = (this.selectedIndex + direction + this.leaves.length) % this.leaves.length;
     if (this.selectedIndex !== nextIdx) {
       SoundManager.playNavigation();
@@ -832,7 +1033,7 @@ class TabSwitcherModal extends Modal {
     this.itemEls[this.selectedIndex]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  private confirmAndClose(): void {
+  confirmAndClose(): void {
     const leaf = this.leaves[this.selectedIndex];
     SoundManager.playSelect();
     this.close();

@@ -71,7 +71,6 @@ const BODY_CLASSES = [
   "focus-hide-properties",
   "focus-hide-status",
   "focus-hide-ribbon",
-  "focus-typewriter",
   "focus-centered",
   "focus-max-width-enabled",
 ] as const;
@@ -163,12 +162,17 @@ describe("FocusModePro — Focus State", () => {
     (plugin as { onunload: () => void }).onunload();
   });
 
-  it("applyVisualState: typewriterMode=true → adds focus-typewriter", async () => {
+  it("typewriter can be enabled and disabled independently of focus mode", async () => {
     const { plugin } = await buildPlugin();
-    (plugin as { settings: Record<string, unknown> }).settings.typewriterMode = true;
-    (plugin as { toggle: () => void }).toggle();
-    expect(document.body.classList.contains("focus-typewriter")).toBe(true);
-    (plugin as { onunload: () => void }).onunload();
+    const extension = vi.mocked(plugin.registerEditorExtension).mock.calls[0]?.[0] as unknown[];
+    expect(extension).toHaveLength(1); // Enhanced caret is enabled by default.
+    await plugin.updateSetting("typewriterMode", true);
+    expect(extension).toHaveLength(2);
+    expect(plugin.app.workspace.updateOptions).toHaveBeenCalledTimes(1);
+    expect(document.body.classList.contains("focus-mode-active")).toBe(false);
+    await plugin.updateSetting("typewriterMode", false);
+    expect(extension).toHaveLength(1);
+    plugin.onunload();
   });
 
   it("applyVisualState: centerWriting=true → adds focus-centered", async () => {

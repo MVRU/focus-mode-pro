@@ -22,3 +22,6 @@ Thumbs.db
 
 # Obsidian specifics
 .obsidian/
+
+# Local browser QA artifacts
+.playwright-cli/

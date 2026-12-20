@@ -5,6 +5,7 @@ export const Plugin = class {
     workspace: {
       leftSplit: { collapsed: false, collapse: vi.fn(), expand: vi.fn() },
       rightSplit: { collapsed: false, collapse: vi.fn(), expand: vi.fn() },
+      updateOptions: vi.fn(),
       onLayoutReady: vi.fn((cb: () => void) => cb()),
       on: vi.fn(() => ({ id: "mock-event" })),
       off: vi.fn(),
@@ -14,7 +15,7 @@ export const Plugin = class {
       getLeaf: vi.fn(() => ({ openFile: vi.fn() })),
     },
     vault: {
-      getRoot: vi.fn(() => ({ path: "/", isRoot: () => true, children: [] })),
+      getRoot: vi.fn(() => Object.assign(new TFolder(), { path: "/", isRoot: () => true })),
       getAllLoadedFiles: vi.fn(() => []),
     },
   };
@@ -23,13 +24,15 @@ export const Plugin = class {
   register = vi.fn();
   registerEvent = vi.fn();
   registerDomEvent = vi.fn();
+  registerEditorExtension = vi.fn();
   addCommand = vi.fn();
   addRibbonIcon = vi.fn();
   addSettingTab = vi.fn();
 };
 
 export const Modal = class {
-  app = new Plugin().app;
+  constructor(public app = new Plugin().app) {}
+  containerEl = document.createElement("div");
   modalEl = Object.assign(document.createElement("div"), {
     addClass: function (c: string) {
       (this as HTMLElement).classList.add(c);
@@ -52,16 +55,27 @@ export const Modal = class {
     },
   });
   scope = { register: vi.fn() };
-  open = vi.fn();
-  close = vi.fn();
+  open = vi.fn(() => {
+    document.body.appendChild(this.contentEl);
+    (this as { onOpen?: () => void }).onOpen?.();
+  });
+  close = vi.fn(() => {
+    this.contentEl.remove();
+    (this as { onClose?: () => void }).onClose?.();
+  });
 };
 
+export const openedFinders: unknown[] = [];
 export const FuzzySuggestModal = class {
-  app: unknown;
+  constructor(public app: unknown) {}
+  containerEl = document.createElement("div");
+  selectActiveSuggestion = vi.fn();
   setPlaceholder = vi.fn();
   setInstructions = vi.fn();
   scope = { register: vi.fn() };
-  open = vi.fn();
+  open = vi.fn(() => {
+    openedFinders.push(this);
+  });
   close = vi.fn();
 };
 
@@ -98,3 +112,4 @@ export class WorkspaceLeaf {
 }
 
 export const setIcon = vi.fn();
+export const Platform = { isMacOS: true };
