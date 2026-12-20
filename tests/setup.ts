@@ -72,3 +72,5 @@ Object.assign(HTMLElement.prototype, {
     (this as HTMLElement).style.display = "";
   },
 });
+
+HTMLElement.prototype.scrollIntoView = function () {};

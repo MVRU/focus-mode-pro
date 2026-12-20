@@ -1,8 +1,8 @@
 {
   "id": "focus-mode-pro",
   "name": "Focus Mode Pro",
-  "version": "1.2.0",
-  "minAppVersion": "1.7.0",
+  "version": "1.2.11",
+  "minAppVersion": "1.7.2",
   "description": "Premium Focus Mode plugin with File Finder and Tab Switcher.",
   "author": "Marina Milo",
   "authorUrl": "https://github.com/MVRU",

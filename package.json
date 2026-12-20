@@ -1,16 +1,16 @@
 {
   "name": "focus-mode-pro",
-  "version": "1.2.0",
+  "version": "1.2.11",
   "description": "Premium Focus Mode plugin with File Finder and Tab Switcher.",
   "main": "main.js",
   "scripts": {
     "test": "vitest run",
-    "build": "esbuild main.ts --bundle --minify --outfile=main.js --format=cjs --platform=node --external:obsidian --external:electron --external:fs --external:path --external:os",
-    "dev": "npm run build -- --watch",
+    "build": "esbuild main.ts --bundle --minify --outfile=main.js --format=cjs --platform=node --external:obsidian --external:electron --external:fs --external:path --external:os --external:@codemirror/view --external:@codemirror/state",
+    "dev": "pnpm build --watch",
     "lint": "eslint \"**/*.ts\" --ignore-pattern \"node_modules/**\"",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"**/*.{ts,json,css,md}\"",
-    "check": "npm run typecheck && npm run lint && npm run build"
+    "check": "pnpm typecheck && pnpm lint && pnpm build"
   },
   "keywords": [
     "obsidian",
@@ -25,6 +25,8 @@
     "obsidian": "^1.12.3"
   },
   "devDependencies": {
+    "@codemirror/state": "6.5.0",
+    "@codemirror/view": "6.38.6",
     "@eslint/js": "^10.0.1",
     "@types/node": "^25.3.3",
     "@typescript-eslint/eslint-plugin": "^8.56.1",
@@ -38,5 +40,9 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.56.1",
     "vitest": "^4.0.18"
+  },
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=24"
   }
 }

@@ -57,22 +57,26 @@ export class SoundManager {
     return true;
   }
 
+  /** UI feedback shares a single short, non-overlapping cue channel.
+   * Typing and deletion intentionally use their existing independent timing. */
+  private static playUiTick(start: number, end: number, duration: number, volume: number): void {
+    if (!this.isEnabled || !this.canPlay("ui", 65)) return;
+    this.playTick(start, end, duration, volume);
+  }
+
   /** Subtle tick for toggles and settings. */
   public static playInteraction(volume = 0.2): void {
-    if (!this.canPlay("interaction")) return;
-    this.playTick(450, 150, 0.03, volume);
+    this.playUiTick(450, 150, 0.03, volume);
   }
 
   /** Short tick for navigation up/down. */
   public static playNavigation(volume = 0.15): void {
-    if (!this.canPlay("nav")) return;
-    this.playTick(400, 100, 0.02, volume);
+    this.playUiTick(400, 100, 0.02, volume);
   }
 
   /** Slightly brighter tick for selecting/confirming. */
   public static playSelect(volume = 0.3): void {
-    if (!this.canPlay("select")) return;
-    this.playTick(600, 200, 0.04, volume);
+    this.playUiTick(600, 200, 0.04, volume);
   }
 
   /** Soft tick for typing a character in the editor. */
@@ -96,69 +100,30 @@ export class SoundManager {
     this.playTick(180, 50, 0.04, volume, ctx.currentTime + 0.04);
   }
 
-  /** Standard modal / command palette open sound. */
+  /** Single, light cue for opening a standard dialog. */
   public static playModalOpen(volume = 0.25): void {
-    if (!this.canPlay("modalOpen")) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTick(450, 150, 0.03, volume, ctx.currentTime);
-    this.playTick(600, 250, 0.03, volume, ctx.currentTime + 0.04);
+    this.playUiTick(500, 220, 0.04, volume);
   }
 
-  /** Standard modal close sound. */
+  /** Lower, softer cue for dismissing a dialog. */
   public static playModalClose(volume = 0.2): void {
-    if (!this.canPlay("modalClose", 50)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTick(400, 150, 0.03, volume, ctx.currentTime);
-    this.playTick(250, 100, 0.03, volume, ctx.currentTime + 0.04);
+    this.playUiTick(350, 120, 0.04, volume);
   }
 
-  /** Tab close sound (Ctrl+W). */
   public static playTabClose(volume = 0.2): void {
-    if (!this.canPlay("tabClose")) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTick(300, 50, 0.06, volume, ctx.currentTime);
+    this.playUiTick(300, 50, 0.055, volume);
   }
 
-  /** Tab switcher open sound. */
   public static playTabSwitcherOpen(volume = 0.25): void {
-    if (!this.canPlay("tabSwitcher")) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTick(500, 200, 0.03, volume, ctx.currentTime);
-    this.playTick(700, 300, 0.03, volume, ctx.currentTime + 0.06);
+    this.playUiTick(550, 230, 0.045, volume);
   }
 
-  /** Gentle double-tick for opening the file finder. */
   public static playFileFinderOpen(volume = 0.25): void {
-    if (!this.canPlay("fileFinder")) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTick(600, 300, 0.03, volume, ctx.currentTime);
-    this.playTick(800, 400, 0.03, volume, ctx.currentTime + 0.05);
+    this.playUiTick(650, 300, 0.045, volume);
   }
 
-  /**
-   * Multi-tick for toggling Focus Mode.
-   * Low-to-high when enabling, high-to-low when disabling.
-   */
   public static playFocusModeToggle(enabling: boolean, volume = 0.25): void {
-    if (!this.canPlay("focusToggle")) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-
-    const time = ctx.currentTime;
-    if (enabling) {
-      this.playTick(300, 100, 0.04, volume, time);
-      this.playTick(400, 150, 0.04, volume, time + 0.08);
-      this.playTick(500, 200, 0.06, volume, time + 0.16);
-    } else {
-      this.playTick(500, 200, 0.04, volume, time);
-      this.playTick(400, 150, 0.04, volume, time + 0.08);
-      this.playTick(300, 100, 0.06, volume, time + 0.16);
-    }
+    this.playUiTick(enabling ? 450 : 320, enabling ? 220 : 100, 0.05, volume);
   }
 
   /** Core tick synthesis engine. */
